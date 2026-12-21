@@ -1,7 +1,7 @@
 {
   "name": "mes-abonnements",
   "productName": "Mes abonnements",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "Suivi des abonnements et des frais bancaires",
   "author": "Mes abonnements",
   "main": "main.js",
