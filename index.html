@@ -56,6 +56,7 @@ nav button.on,nav button[aria-current],nav button[aria-selected=true]{background
 #update{position:sticky;top:0;z-index:9;display:flex;justify-content:space-between;align-items:center;gap:10px;background:#1e7b5a;color:#fff;border-radius:12px;padding:12px 16px;margin-bottom:12px;font-weight:600}
 #update[hidden]{display:none}
 #update button{border:0;border-radius:999px;padding:8px 18px;background:#fff;color:#14573f;font-weight:700;cursor:pointer}
+.bulb{border-top:0;margin:4px 0}.bulb summary{background:#fff3c4;color:#5c4400;border-radius:10px;padding:8px 12px}
 </style>
 </head>
 <body>
@@ -293,6 +294,11 @@ function renderSpend(limit){
 
 /* ---- render ---- */
 const empty=t=>`<p class="mut">${t}</p>`;
+function bulb(s){
+  const l=Object.values(db.details||{}).flat().filter(d=>plain(s.nom).includes(plain(d.key)));
+  if(!l.length)return '';
+  return '<details class="bulb"><summary><span>💡 Voir les '+l.length+' lignes</span><span class="amt">'+eur(l.reduce((a,d)=>a+d.prix,0))+' / mois</span></summary>'+l.map(d=>'<div class="row"><div><div>'+esc(d.nom)+'</div><div class="mut">'+esc(d.ligne)+'</div></div><div class="amt">'+eur(d.prix)+'</div></div>').join('')+'</details>';
+}
 const line=(a,b,c,extra='')=>`<div class="row" data-a="${ACCOUNTS.find(x=>x===a||String(b).endsWith('· '+x))||''}"><div><div>${esc(a)}</div><div class="mut">${esc(b)}</div>${extra}</div><div class="amt">${c}</div></div>`;
 function render(){
   const subs=[...db.subs].sort((a,b)=>yearly(b)-yearly(a)), an=subs.reduce((t,s)=>t+yearly(s),0);
@@ -304,7 +310,7 @@ function render(){
   const max=Math.max(...Object.values(cats));
   $('cats').innerHTML=Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(([c,v])=>line(c,Math.round(v*12/an*100)+' %',eur(v),`<div class="bar" style="width:${v/max*100}%"></div>`)).join('')||empty('Rien pour le moment.');
   $('next').innerHTML=subs.filter(s=>s.date).map(s=>[nextDate(s),s]).sort((a,b)=>a[0].localeCompare(b[0])).slice(0,5).map(([d,s])=>line(s.nom,frDate(d)+' · '+s.bq,eur(s.prix))).join('')||empty('Ajoute une date à tes abonnements.');
-  $('list').innerHTML=subs.map(s=>line(s.nom,`${eur(s.prix)} ${freqTxt[s.freq]} · ${s.cat} · ${s.bq}`,`${eur(monthly(s))} / mois<div class="mut">${eur(yearly(s))} / an</div>`,(s.note?`<div class="note">${esc(s.note)}</div>`:'')+`<button class="s" data-edit="${esc(s.id)}">Modifier</button> <button class="s d" data-del="${esc(s.id)}">Supprimer</button>`)).join('')||empty('Aucun abonnement.');
+  $('list').innerHTML=subs.map(s=>line(s.nom,`${eur(s.prix)} ${freqTxt[s.freq]} · ${s.cat} · ${s.bq}`,`${eur(monthly(s))} / mois<div class="mut">${eur(yearly(s))} / an</div>`,bulb(s)+(s.note?`<div class="note">${esc(s.note)}</div>`:'')+`<button class="s" data-edit="${esc(s.id)}">Modifier</button> <button class="s d" data-del="${esc(s.id)}">Supprimer</button>`)).join('')||empty('Aucun abonnement.');
   $('fsum').innerHTML=ACCOUNTS.map(b=>{const all=db.tx.filter(t=>t.bq===b);const v=fees.filter(t=>t.bq===b).reduce((t,x)=>t+x.m,0);
     const dates=all.map(t=>t.date).sort();
     return line(b,all.length?`Relevés du ${frDate(dates[0])} au ${frDate(dates[dates.length-1])}`:'Aucun relevé importé',eur(v))}).join('')+line('Total 12 mois','soit '+eur(f/12)+' par mois',eur(f));
@@ -383,6 +389,12 @@ async function scan(){
       const key=f.mtime+':'+f.data.byteLength;
       if(seen.get(f.name)?.key===key)continue;
       const bq=accountOf(f.name);let note;
+      const raw=decode(f.data).replace(/^\uFEFF/,'');
+      if(/^abonnement;ligne;nom;prix/i.test(raw)){
+        const d=rows(raw,';').slice(1).filter(r=>r[0]&&r[0].trim()&&r.length>3).map(r=>({key:r[0].trim(),ligne:r[1],nom:r[2],prix:num(r[3])}));
+        if(JSON.stringify(d)!==JSON.stringify((db.details||{})[f.name])){(db.details=db.details||{})[f.name]=d;changed=true}
+        seen.set(f.name,{key,note:'détail de '+d.length+' lignes'});continue;
+      }
       if(!bq)note='ignoré : ajoute Perso, Pro, SCI ou N26 au nom';
       else{const text=decode(f.data);let list=parseCsv(text);if(list&&/linxo/i.test(f.name))list=list.filter(t=>t.date>='2026-12-23');
         if(bq==='N26'&&addFlow(parseCsv(text,true)||[],bq))changed=true;if(balance(text,bq))changed=true;
