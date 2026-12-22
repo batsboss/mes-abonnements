@@ -57,6 +57,7 @@ nav button.on,nav button[aria-current],nav button[aria-selected=true]{background
 #update[hidden]{display:none}
 #update button{border:0;border-radius:999px;padding:8px 18px;background:#fff;color:#14573f;font-weight:700;cursor:pointer}
 .bulb{border-top:0;margin:4px 0}.bulb summary{background:#fff3c4;color:#5c4400;border-radius:10px;padding:8px 12px}
+.bulb input{width:100%;padding:5px 8px;margin:0 0 2px}.bulb .row{align-items:center}
 </style>
 </head>
 <body>
@@ -294,10 +295,16 @@ function renderSpend(limit){
 
 /* ---- render ---- */
 const empty=t=>`<p class="mut">${t}</p>`;
+const openBulbs=new Set();
+document.addEventListener('toggle',e=>{const id=e.target.dataset&&e.target.dataset.bulb;if(id)openBulbs[e.target.open?'add':'delete'](id)},true);
+/* saved while typing, copied to the other lists without redrawing */
+document.addEventListener('input',e=>{const k=e.target.dataset.line;if(k===undefined)return;(db.lineNames=db.lineNames||{})[k]=e.target.value;
+  document.querySelectorAll('input[data-line]').forEach(i=>{if(i!==e.target&&i.dataset.line===k)i.value=e.target.value});
+  try{localStorage.setItem(KEY,JSON.stringify(db))}catch(x){}});
 function bulb(s){
   const l=Object.values(db.details||{}).flat().filter(d=>plain(s.nom).includes(plain(d.key)));
   if(!l.length)return '';
-  return '<details class="bulb"><summary><span>💡 Voir les '+l.length+' lignes</span><span class="amt">'+eur(l.reduce((a,d)=>a+d.prix,0))+' / mois</span></summary>'+l.map(d=>'<div class="row"><div><div>'+esc(d.nom)+'</div><div class="mut">'+esc(d.ligne)+'</div></div><div class="amt">'+eur(d.prix)+'</div></div>').join('')+'</details>';
+  return '<details class="bulb"'+(openBulbs.has(s.id)?' open':'')+' data-bulb="'+esc(s.id)+'"><summary><span>💡 Voir les '+l.length+' lignes</span><span class="amt">'+eur(l.reduce((a,d)=>a+d.prix,0))+' / mois</span></summary>'+l.map(d=>'<div class="row"><div style="flex:1"><input data-line="'+esc(d.ligne)+'" aria-label="Nom de la ligne '+esc(d.ligne)+'" value="'+esc((db.lineNames||{})[d.ligne]??d.nom)+'"><div class="mut">'+esc(d.ligne)+'</div></div><div class="amt">'+eur(d.prix)+'</div></div>').join('')+'</details>';
 }
 const line=(a,b,c,extra='')=>`<div class="row" data-a="${ACCOUNTS.find(x=>x===a||String(b).endsWith('· '+x))||''}"><div><div>${esc(a)}</div><div class="mut">${esc(b)}</div>${extra}</div><div class="amt">${c}</div></div>`;
 function render(){
@@ -305,7 +312,7 @@ function render(){
   const limit=iso(new Date(Date.now()-365*864e5));
   const fees=db.tx.filter(t=>isFee(t)&&t.date>=limit).sort((a,b)=>b.date.localeCompare(a.date)), f=fees.reduce((t,x)=>t+x.m,0);
   $('mois').textContent=eur(an/12);$('an').textContent=eur(an);$('frais12').textContent=eur(f);$('tout').textContent=eur(an+f);
-  $('top').innerHTML=subs.slice(0,5).map(s=>line(s.nom,eur(monthly(s))+' / mois',eur(yearly(s))+' / an',`<div class="bar" style="width:${Math.max(4,yearly(s)/yearly(subs[0])*100)}%"></div>`)).join('')||empty('Aucun abonnement. Ajoute-en un dans l\'onglet Abonnements.');
+  $('top').innerHTML=subs.slice(0,5).map(s=>line(s.nom,eur(monthly(s))+' / mois',eur(yearly(s))+' / an',bulb(s)+`<div class="bar" style="width:${Math.max(4,yearly(s)/yearly(subs[0])*100)}%"></div>`)).join('')||empty('Aucun abonnement. Ajoute-en un dans l\'onglet Abonnements.');
   const cats={};subs.forEach(s=>cats[s.cat]=(cats[s.cat]||0)+monthly(s));
   const max=Math.max(...Object.values(cats));
   $('cats').innerHTML=Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(([c,v])=>line(c,Math.round(v*12/an*100)+' %',eur(v),`<div class="bar" style="width:${v/max*100}%"></div>`)).join('')||empty('Rien pour le moment.');
